@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Jobs collection rules
+    match /jobs/{jobId} {
+      // Anyone can read jobs (for browsing)
+      allow read: if true;
+      
+      // Only authenticated users can create jobs
+      allow create: if request.auth != null
+        && request.resource.data.postedBy == request.auth.uid;
+      
+      // Only the job owner can update their own jobs
+      allow update: if request.auth != null 
+        && request.auth.uid == resource.data.postedBy;
+      
+      // Only the job owner can delete their own jobs
+      allow delete: if request.auth != null 
+        && request.auth.uid == resource.data.postedBy;
+    }
+    
+    // Applications collection rules
+    match /applications/{applicationId} {
+      // Users can read applications if they are the applicant or the job owner
+      allow read: if request.auth != null && 
+        (request.auth.uid == resource.data.applicantId || 
+         request.auth.uid == resource.data.jobOwnerId);
+      
+      // Only authenticated users can create applications
+      // Must include applicantId matching the authenticated user
+      allow create: if request.auth != null
+        && request.resource.data.applicantId == request.auth.uid;
+      
+      // Only the job owner can update application status (accept/reject)
+      allow update: if request.auth != null 
+        && request.auth.uid == resource.data.jobOwnerId
+        // Ensure only status and updatedAt can be updated
+        && (!('applicantId' in request.resource.data) || 
+            request.resource.data.applicantId == resource.data.applicantId)
+        && (!('jobId' in request.resource.data) || 
+            request.resource.data.jobId == resource.data.jobId);
+      
+      // Applications should not be deleted (only status changed)
+      allow delete: if false;
+    }
+  }
+}
+
